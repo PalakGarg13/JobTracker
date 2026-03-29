@@ -49,16 +49,36 @@ app.use(express.json());
 const pool = new Pool({
   user: 'postgres',
   host: 'localhost',
-  database: 'auth_demo',
-  password: 'H@rshu79733',
+  database: 'jobtracker',
+  password: 'Palakgarg',
   port: 5432,
 });
+
+
 
 // Test connection
 pool.connect()
   .then(() => console.log('PostgreSQL connected'))
   .catch(err => console.error('PostgreSQL connection error:', err));
 
+// --------------------  
+// IMPORT ROUTES
+// --------------------
+const authRoutes = require('./src/server/routes/auth');
+const interviewRoutes = require('./src/server/routes/interviews');
+const jobsRoutes = require('./src/server/routes/jobs');
+const resumeRoutes = require('./src/server/routes/resume');
+
+// --------------------  
+// USE ROUTES
+// --------------------
+app.use('/api/auth', authRoutes);
+app.use('/api/interviews', interviewRoutes);
+app.use('/api/jobs', jobsRoutes);
+app.use('/api/resume', resumeRoutes);
+
+// --------------------  
+// BASIC AUTH ROUTES (Legacy)
 // --------------------
 // REGISTER ROUTE
 // --------------------

@@ -24,27 +24,10 @@ function makeToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("hex");
 }
 
-function makeMailTransport() {
-  if (!process.env.SMTP_HOST) return null;
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: String(process.env.SMTP_SECURE || "false") === "true",
-    auth: process.env.SMTP_USER
-      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-      : undefined,
-  });
-}
-
+// Email sending completely disabled
 async function sendMail({ to, subject, html }) {
-  const transporter = makeMailTransport();
-  if (!transporter) {
-    throw new Error("SMTP is not configured (set SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS)");
-  }
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
-  if (!from) throw new Error("SMTP_FROM (or SMTP_USER) must be set");
-
-  await transporter.sendMail({ from, to, subject, html });
+  // Silently disabled - no console output
+  return Promise.resolve();
 }
 
 async function ensureUsersTable() {
@@ -79,38 +62,15 @@ async function ensureUsersTable() {
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT NOW();`);
 }
 
+// Email verification completely disabled
 async function sendVerificationEmail({ email, token }) {
-  const verifyUrl = `${FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`;
-  await sendMail({
-    to: email,
-    subject: "Verify your email",
-    html: `
-      <div style="font-family: Arial, sans-serif; line-height: 1.5">
-        <h2>Verify your email</h2>
-        <p>Click the button below to verify your email address.</p>
-        <p><a href="${verifyUrl}" style="display:inline-block;padding:10px 14px;background:#111827;color:#fff;text-decoration:none;border-radius:6px">Verify Email</a></p>
-        <p>If the button does not work, paste this link into your browser:</p>
-        <p>${verifyUrl}</p>
-      </div>
-    `,
-  });
+  // Silently disabled - no console output
+  return Promise.resolve();
 }
 
 async function sendResetPasswordEmail({ email, token }) {
-  const resetUrl = `${FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`;
-  await sendMail({
-    to: email,
-    subject: "Reset your password",
-    html: `
-      <div style="font-family: Arial, sans-serif; line-height: 1.5">
-        <h2>Password reset</h2>
-        <p>Click the button below to reset your password. This link will expire soon.</p>
-        <p><a href="${resetUrl}" style="display:inline-block;padding:10px 14px;background:#111827;color:#fff;text-decoration:none;border-radius:6px">Reset Password</a></p>
-        <p>If you did not request this, you can safely ignore this email.</p>
-        <p>${resetUrl}</p>
-      </div>
-    `,
-  });
+  // Silently disabled - no console output
+  return Promise.resolve();
 }
 
 // Ensure table exists

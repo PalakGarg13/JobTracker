@@ -15,8 +15,11 @@ async function handleResponse(res) {
 }
 
 export const jobsApi = {
-  async getJobApplications(userId) {
-    const res = await fetch(`${BASE_URL}/${encodeURIComponent(userId)}`);
+  async getJobApplications(userId, favoritesOnly = false) {
+    const url = favoritesOnly 
+      ? `${BASE_URL}/${encodeURIComponent(userId)}?favoritesOnly=true`
+      : `${BASE_URL}/${encodeURIComponent(userId)}`;
+    const res = await fetch(url);
     return handleResponse(res);
   },
 
@@ -34,6 +37,15 @@ export const jobsApi = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updates),
+    });
+    return handleResponse(res);
+  },
+
+  async toggleFavorite(userId, jobId, isFavorite) {
+    const res = await fetch(`${BASE_URL}/${encodeURIComponent(userId)}/${encodeURIComponent(jobId)}/favorite`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isFavorite }),
     });
     return handleResponse(res);
   },

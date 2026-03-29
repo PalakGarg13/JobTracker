@@ -1,4 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+
+// Notes icon component
+const NotesIcon = ({ className = "" }) => (
+  <svg 
+    className={`w-5 h-5 text-blue-500 ${className}`}
+    xmlns="http://www.w3.org/2000/svg" 
+    fill="none" 
+    viewBox="0 0 24 24" 
+    stroke="currentColor" 
+    strokeWidth="2"
+  >
+    <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828L8.586-8.586z" />
+  </svg>
+);
 
 // Resource categories and their items
 const resources = {
@@ -211,9 +226,118 @@ const resources = {
 };
 
 export default function ResourceLibrary() {
+  const { user } = useAuth();
   const [activeCategory, setActiveCategory] = useState('technical');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('All');
+  const [showNotesModal, setShowNotesModal] = useState(false);
+  const [selectedResource, setSelectedResource] = useState(null);
+  const [notes, setNotes] = useState({});
+  const [newNote, setNewNote] = useState('');
+  const [editingNote, setEditingNote] = useState(null);
+
+  const userId = user?.id ?? user?.email ?? 'anonymous';
+
+  // Load notes from localStorage
+  useEffect(() => {
+    const savedNotes = localStorage.getItem(`resourceNotes_${userId}`);
+    if (savedNotes) {
+      setNotes(JSON.parse(savedNotes));
+    }
+  }, [userId]);
+
+  // Save notes to localStorage
+  const saveNotesToStorage = useCallback((updatedNotes) => {
+    localStorage.setItem(`resourceNotes_${userId}`, JSON.stringify(updatedNotes));
+    setNotes(updatedNotes);
+  }, [userId]);
+
+  // Get notes for a specific resource
+  const getResourceNotes = useCallback((resourceId) => {
+    const key = `${activeCategory}_${resourceId}`;
+    return notes[key] || [];
+  }, [notes, activeCategory]);
+
+  // Open notes modal
+  const openNotesModal = (resource) => {
+    setSelectedResource(resource);
+    setShowNotesModal(true);
+  };
+
+  // Close notes modal
+  const closeNotesModal = () => {
+    setShowNotesModal(false);
+    setSelectedResource(null);
+    setNewNote('');
+    setEditingNote(null);
+  };
+
+  // Add new note
+  const handleAddNote = () => {
+    if (!newNote.trim() || !selectedResource) return;
+
+    const key = `${activeCategory}_${selectedResource.id}`;
+    const resourceNotes = getResourceNotes(selectedResource.id);
+    const newNoteObj = {
+      id: Date.now(), // Simple timestamp as ID
+      text: newNote.trim(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    const updatedNotes = {
+      ...notes,
+      [key]: [newNoteObj, ...resourceNotes]
+    };
+
+    saveNotesToStorage(updatedNotes);
+    setNewNote('');
+  };
+
+  // Update note
+  const handleUpdateNote = (noteId, noteText) => {
+    if (!noteText.trim()) return;
+
+    const key = `${activeCategory}_${selectedResource.id}`;
+    const resourceNotes = getResourceNotes(selectedResource.id);
+    const updatedNotes = resourceNotes.map(note => 
+      note.id === noteId 
+        ? { ...note, text: noteText.trim(), updatedAt: new Date().toISOString() }
+        : note
+    );
+
+    const allNotes = {
+      ...notes,
+      [key]: updatedNotes
+    };
+
+    saveNotesToStorage(allNotes);
+    setEditingNote(null);
+  };
+
+  // Delete note
+  const handleDeleteNote = (noteId) => {
+    const key = `${activeCategory}_${selectedResource.id}`;
+    const resourceNotes = getResourceNotes(selectedResource.id);
+    const updatedNotes = resourceNotes.filter(note => note.id !== noteId);
+
+    const allNotes = {
+      ...notes,
+      [key]: updatedNotes
+    };
+
+    saveNotesToStorage(allNotes);
+  };
+
+  // Get preview of first note
+  const getNotesPreview = (resourceId) => {
+    const resourceNotes = getResourceNotes(resourceId);
+    if (resourceNotes.length === 0) return null;
+    const firstNote = resourceNotes[0];
+    return firstNote.text.length > 100 
+      ? firstNote.text.substring(0, 100) + '...' 
+      : firstNote.text;
+  };
 
   const filteredResources = resources[activeCategory].filter(resource => {
     const matchesSearch = resource.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -221,6 +345,14 @@ export default function ResourceLibrary() {
     const matchesDifficulty = selectedDifficulty === 'All' || resource.difficulty === selectedDifficulty;
     return matchesSearch && matchesDifficulty;
   });
+
+  if (!userId || userId === 'anonymous') {
+    return (
+      <div className="flex items-center justify-center min-h-[200px] text-slate-600">
+        Please sign in to add and view notes for resources.
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6">
@@ -271,38 +403,166 @@ export default function ResourceLibrary() {
 
       {/* Resource Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        {filteredResources.map(resource => (
-          <div key={resource.id} className="border rounded-lg p-4 hover:border-blue-500">
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start mb-2 space-y-2 sm:space-y-0">
-              <h3 className="font-semibold text-lg">{resource.title}</h3>
-              <span className={"px-2 py-1 text-xs rounded whitespace-nowrap " + 
-                (resource.difficulty === 'Beginner' ? 'bg-green-100 text-green-800' :
-                 resource.difficulty === 'Intermediate' ? 'bg-yellow-100 text-yellow-800' :
-                 resource.difficulty === 'Advanced' ? 'bg-red-100 text-red-800' :
-                 'bg-gray-100 text-gray-800')}>
-                {resource.difficulty}
-              </span>
+        {filteredResources.map(resource => {
+          const notesPreview = getNotesPreview(resource.id);
+          const resourceNotes = getResourceNotes(resource.id);
+          return (
+            <div key={resource.id} className="border rounded-lg p-4 hover:border-blue-500">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start mb-2 space-y-2 sm:space-y-0">
+                <h3 className="font-semibold text-lg">{resource.title}</h3>
+                <span className={"px-2 py-1 text-xs rounded whitespace-nowrap " + 
+                  (resource.difficulty === 'Beginner' ? 'bg-green-100 text-green-800' :
+                   resource.difficulty === 'Intermediate' ? 'bg-yellow-100 text-yellow-800' :
+                   resource.difficulty === 'Advanced' ? 'bg-red-100 text-red-800' :
+                   'bg-gray-100 text-gray-800')}>
+                  {resource.difficulty}
+                </span>
+              </div>
+              <p className="text-gray-600 mb-4">{resource.description}</p>
+              
+              {/* Notes Preview */}
+              {notesPreview && (
+                <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded text-sm text-blue-700">
+                  <div className="flex items-start gap-2">
+                    <NotesIcon className="flex-shrink-0 mt-0.5" />
+                    <span>{notesPreview}</span>
+                  </div>
+                </div>
+              )}
+              
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-2 sm:space-y-0">
+                <span className="text-sm text-gray-500">{resource.type}</span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => openNotesModal(resource)}
+                    className="px-3 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm flex items-center gap-2"
+                  >
+                    <NotesIcon />
+                    {resourceNotes.length > 0 ? `View Notes (${resourceNotes.length})` : 'Add Notes'}
+                  </button>
+                  <a
+                    href={resource.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700 text-center text-sm"
+                  >
+                    Visit Resource
+                  </a>
+                </div>
+              </div>
             </div>
-            <p className="text-gray-600 mb-4">{resource.description}</p>
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-2 sm:space-y-0">
-              <span className="text-sm text-gray-500">{resource.type}</span>
-              <a
-                href={resource.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-center"
-              >
-                Visit Resource
-              </a>
-            </div>
-          </div>
-        ))}
+          );
+        })}
         {filteredResources.length === 0 && (
           <div className="col-span-2 text-center py-8 text-gray-500">
             No resources found matching your criteria.
           </div>
         )}
       </div>
+
+      {/* Notes Modal */}
+      {showNotesModal && selectedResource && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[80vh] overflow-y-auto">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-xl font-semibold flex items-center gap-2">
+                  <NotesIcon />
+                  Notes for {selectedResource.title}
+                </h3>
+                <button
+                  onClick={closeNotesModal}
+                  className="text-gray-500 hover:text-gray-700 text-2xl"
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* Add New Note */}
+              <div className="mb-6">
+                <div className="flex gap-2">
+                  <textarea
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    placeholder="Add a new note..."
+                    className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 resize-none"
+                    rows="3"
+                  />
+                  <button
+                    onClick={handleAddNote}
+                    disabled={!newNote.trim()}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                  >
+                    Add Note
+                  </button>
+                </div>
+              </div>
+
+              {/* Existing Notes */}
+              <div className="space-y-3">
+                {getResourceNotes(selectedResource.id).length === 0 ? (
+                  <div className="text-center py-4 text-gray-500">No notes yet. Add your first note above!</div>
+                ) : (
+                  getResourceNotes(selectedResource.id).map(note => (
+                    <div key={note.id} className="border border-gray-200 rounded-lg p-3">
+                      {editingNote === note.id ? (
+                        <div className="flex gap-2">
+                          <textarea
+                            defaultValue={note.text}
+                            className="flex-1 p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 resize-none"
+                            rows="3"
+                            id={`edit-note-${note.id}`}
+                          />
+                          <div className="flex flex-col gap-1">
+                            <button
+                              onClick={() => {
+                                const textarea = document.getElementById(`edit-note-${note.id}`);
+                                handleUpdateNote(note.id, textarea.value);
+                              }}
+                              className="px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700 text-sm"
+                            >
+                              Save
+                            </button>
+                            <button
+                              onClick={() => setEditingNote(null)}
+                              className="px-3 py-1 bg-gray-600 text-white rounded hover:bg-gray-700 text-sm"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="text-gray-700 mb-2">{note.text}</p>
+                          <div className="flex justify-between items-center">
+                            <span className="text-xs text-gray-500">
+                              {new Date(note.updatedAt).toLocaleDateString()}
+                            </span>
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => setEditingNote(note.id)}
+                                className="px-2 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 text-xs"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => handleDeleteNote(note.id)}
+                                className="px-2 py-1 bg-red-600 text-white rounded hover:bg-red-700 text-xs"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

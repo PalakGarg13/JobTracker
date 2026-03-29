@@ -3,12 +3,27 @@ import { useAuth } from '../../contexts/AuthContext';
 import { jobsApi } from '../../services/jobsApi';
 import { motion } from 'framer-motion';
 
+// Star icon components
+const StarIcon = ({ filled, className = "" }) => (
+  <svg 
+    className={`w-5 h-5 ${filled ? 'text-yellow-400 fill-current' : 'text-gray-300'} ${className}`}
+    xmlns="http://www.w3.org/2000/svg" 
+    viewBox="0 0 24 24" 
+    fill={filled ? "currentColor" : "none"}
+    stroke="currentColor" 
+    strokeWidth="2"
+  >
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 2.09 6.26L12 22l-2.09-6.26-5-4.87L2.91 9.27 8.91 8.26 12 2z"/>
+  </svg>
+);
+
 export default function JobTracker() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sortBy, setSortBy] = useState('appliedDate');
   const [sortDir, setSortDir] = useState('desc');
   const [newJob, setNewJob] = useState({
@@ -39,14 +54,14 @@ export default function JobTracker() {
         setLoading(false);
         return;
       }
-      const jobsData = await jobsApi.getJobApplications(userId);
+      const jobsData = await jobsApi.getJobApplications(userId, favoritesOnly);
       setJobs(jobsData || []);
       setLoading(false);
     } catch (error) {
       console.error('Error loading jobs:', error);
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, favoritesOnly]);
 
   useEffect(() => {
     loadJobs();
@@ -89,6 +104,25 @@ export default function JobTracker() {
     }
   };
 
+  const handleToggleFavorite = async (jobId, currentFavorite) => {
+    try {
+      if (!userId) return;
+      
+      // Optimistic UI update
+      setJobs(prev => prev.map(job => 
+        job.id === jobId ? { ...job, isFavorite: !currentFavorite } : job
+      ));
+      
+      await jobsApi.toggleFavorite(userId, jobId, !currentFavorite);
+      loadJobs(); // Refresh to get latest data
+      notifyOverview();
+    } catch (error) {
+      console.error('Error toggling favorite:', error);
+      // Revert optimistic update on error
+      loadJobs();
+    }
+  };
+
   const getStatusColor = (status) => {
     const colors = {
       applied: 'bg-blue-100 text-blue-800',
@@ -117,6 +151,10 @@ export default function JobTracker() {
 
     if (statusFilter !== 'all') {
       list = list.filter(j => (j?.status || '').toLowerCase() === statusFilter);
+    }
+
+    if (favoritesOnly) {
+      list = list.filter(j => j?.isFavorite === true);
     }
 
     if (q) {
@@ -160,7 +198,7 @@ export default function JobTracker() {
     });
 
     return list;
-  }, [jobs, query, statusFilter, sortBy, sortDir]);
+  }, [jobs, query, statusFilter, favoritesOnly, sortBy, sortDir]);
 
   const exportCsv = () => {
     const cols = ['Company', 'Position', 'Location', 'Status', 'Applied Date', 'Link', 'Notes'];
@@ -386,6 +424,18 @@ export default function JobTracker() {
           </div>
         </div>
 
+        <div className="flex items-center gap-4 mb-4">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={favoritesOnly}
+              onChange={(e) => setFavoritesOnly(e.target.checked)}
+              className="w-4 h-4 text-yellow-400 rounded focus:ring-yellow-400"
+            />
+            <span className="text-sm font-medium text-slate-700">Show Favorites Only</span>
+          </label>
+        </div>
+
         <div className="space-y-4">
           {filteredJobs.length === 0 ? (
             <p className="text-slate-500 text-center py-4">No job applications yet. Start by adding one above!</p>
@@ -395,12 +445,25 @@ export default function JobTracker() {
                 key={job.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="p-4 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-colors border border-slate-100"
+                className={`p-4 rounded-2xl transition-colors border ${
+                  job.isFavorite 
+                    ? 'bg-yellow-50 border-yellow-200 hover:bg-yellow-100' 
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-100'
+                }`}
               >
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <h3 className="font-semibold text-slate-900">{job.position}</h3>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleToggleFavorite(job.id, job.isFavorite)}
+                          className="p-1 hover:bg-yellow-100 rounded-full transition-colors"
+                          title={job.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        >
+                          <StarIcon filled={job.isFavorite} />
+                        </button>
+                        <h3 className="font-semibold text-slate-900">{job.position}</h3>
+                      </div>
                       <span className="text-slate-400">•</span>
                       <p className="text-slate-700">{job.company}</p>
                       {job.location && (
